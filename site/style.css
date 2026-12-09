@@ -44,3 +44,10 @@ label { color: var(--dim); font-size: 14px; display: inline-flex; align-items: c
 .frame .meta b { color: var(--text); font-weight: 600; }
 .next p { margin: 0; color: var(--dim); }
 footer { text-align: center; color: #5b6272; font-size: 12px; padding: 0 0 24px; }
+.chars { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.chars[hidden] { display: none; }
+.chars .tab { color: var(--dim); text-decoration: none; border: 1px solid #353a48; border-radius: 999px; padding: 5px 14px;
+  background: #1d1f26; font-size: 14px; }
+.chars .tab:hover { border-color: var(--accent); color: var(--text); }
+.chars .tab.on { color: var(--text); border-color: var(--accent); background: #23415f; }
+[hidden] { display: none !important; }

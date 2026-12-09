@@ -69,14 +69,3 @@ def legs(l_kw, r_kw, near='r'):
     """Both legs; the nearer leg is painted last."""
     gl, gr = leg('l', **l_kw), leg('r', **r_kw)
     return gl.over(gr) if near == 'r' else gr.over(gl)
-
-
-def shear(grid, row_shift):
-    """Shift each row of a part by row_shift[y] dots (rows missing from the map stay), then rebuild its outline."""
-    fill = {}
-    for (x, y), c in grid.dots.items():
-        if c != OUTLINE:
-            fill[(x + row_shift.get(y, 0), y)] = c
-    dots = outline_of(set(fill))
-    dots.update(fill)
-    return Grid(dots)

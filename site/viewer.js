@@ -1,13 +1,13 @@
 // Dot motion viewer: one player per animation (loop + frame stepping) and every frame shown on its own.
+// Several characters can live in one build (data.js v2: DOT_DATA.characters); the tabs pick one, the URL hash keeps it.
 // Pixels are only ever scaled by whole numbers with smoothing off, so each dot stays a crisp square.
 (() => {
   'use strict';
   const D = window.DOT_DATA;
-  const [W, H] = D.canvas;
-  const GROUND = D.groundY;
   const STAGE_RUN_DOTS = 110;          // stage width when the walk travels across it
   const MAX_SCALE = 10;
   const THUMB_SCALE = 3;
+  const BASE_SCALE = 6;                 // the extracted master grid in the reference card
   const BACKGROUNDS = { dark: ['#202020', '#353535'], checker: null, light: ['#e9edf3', '#c9d0db'] };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -43,21 +43,23 @@
     ctx.fillRect(0, groundRow * s, wDots * s, s);              // ground line, one dot under the soles
   }
 
-  // crop = [x, y, w, h] in frame dots; left = canvas dot column where the crop's left edge lands
-  function drawFrame(ctx, sheet, k, crop, left, s, alpha = 1) {
+  // The sheet holds the frames side by side, each frameW dots wide. crop = [x, y, w, h] inside one frame;
+  // left = stage dot column where the crop's left edge lands.
+  function drawFrame(ctx, sheet, frameW, k, crop, left, s, alpha = 1) {
     const [cx, cy, cw, ch] = crop;
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = alpha;
-    ctx.drawImage(sheet, k * W + cx, cy, cw, ch, left * s, 0, cw * s, ch * s);
+    ctx.drawImage(sheet, k * frameW + cx, cy, cw, ch, left * s, 0, cw * s, ch * s);
     ctx.globalAlpha = 1;
   }
 
   class Player {
-    constructor(anim, sheet, host) {
+    constructor(char, anim, sheet, host) {
       this.anim = anim;
       this.sheet = sheet;
+      this.frameW = char.canvas[0];
       this.crop = anim.crop;
-      this.groundRow = GROUND + 1 - anim.crop[1];
+      this.groundRow = char.groundY + 1 - anim.crop[1];
       this.k = 0;
       this.playing = true;
       this.speed = 1;
@@ -190,8 +192,8 @@
       const left = !this.travel ? 0
         : this.playing ? Math.round(this.x) % span - this.crop[2]
         : Math.floor((STAGE_RUN_DOTS - this.crop[2]) / 2);
-      if (this.onion) drawFrame(ctx, this.sheet, (this.k - 1 + n) % n, this.crop, left, s, 0.3);
-      drawFrame(ctx, this.sheet, this.k, this.crop, left, s);
+      if (this.onion) drawFrame(ctx, this.sheet, this.frameW, (this.k - 1 + n) % n, this.crop, left, s, 0.3);
+      drawFrame(ctx, this.sheet, this.frameW, this.k, this.crop, left, s);
       const f = this.anim.frames[this.k];
       this.counter.textContent = `${this.k + 1} / ${n} · ${f.name}`;
       this.playBtn.textContent = this.playing ? '⏸ 멈춤' : '▶ 재생';
@@ -202,32 +204,62 @@
       this.thumbs.forEach(({ c }, k) => {
         const ctx = c.getContext('2d');
         paintBackground(ctx, this.crop[2], this.crop[3], THUMB_SCALE, this.bg, this.groundRow);
-        drawFrame(ctx, this.sheet, k, this.crop, 0, THUMB_SCALE);
+        drawFrame(ctx, this.sheet, this.frameW, k, this.crop, 0, THUMB_SCALE);
       });
     }
   }
 
-  async function main() {
-    $('#version').textContent = `버전 ${D.version}`;
-    $('#next-up').textContent = D.nextUp.join(' · ') + ' — 이번 세 동작이 마음에 들면 같은 방식으로 이어서 찍을게요.';
-    $('#post-img').src = D.base.post;
-    $('#base-size').textContent = `${D.base.w}×${D.base.h} 점`;
-    const base = await loadImage(D.base.src);
+  // ---------------------------------------------------------------- characters
+  let players = [];
+  let showing = 0;                       // bumps on every switch so a slow load for an old character is dropped
+
+  function pickFromHash() {
+    const id = decodeURIComponent(location.hash.replace(/^#/, ''));
+    return D.characters.find(c => c.id === id) || D.characters[0];
+  }
+
+  function renderTabs(current) {
+    const nav = $('#chars');
+    nav.textContent = '';
+    nav.hidden = D.characters.length < 2;
+    D.characters.forEach(c => {
+      const a = el('a', { href: `#${encodeURIComponent(c.id)}`, class: c.id === current.id ? 'tab on' : 'tab', text: c.title });
+      if (c.id === current.id) a.setAttribute('aria-current', 'page');
+      nav.append(a);
+    });
+  }
+
+  async function showCharacter(char) {
+    const ticket = ++showing;
+    renderTabs(char);
+    $('#char-title').textContent = char.title;
+    $('#char-note').textContent = char.note || '';
+    $('#post-img').src = char.base.source;
+    $('#base-size').textContent = `${char.base.w}×${char.base.h} 점`;
+    const nextCard = $('#next-card');
+    nextCard.hidden = !(char.nextUp && char.nextUp.length);
+    if (!nextCard.hidden) $('#next-up').textContent = char.nextUp.join(' · ') + ' — 마음에 들면 같은 방식으로 이어서 찍어요.';
+    const base = await loadImage(char.base.src);
+    const sheets = await Promise.all(char.anims.map(a => loadImage(a.sheet)));
+    if (ticket !== showing) return;
     const bc = $('#base-canvas');
-    const bs = 6;
-    bc.width = D.base.w * bs;
-    bc.height = D.base.h * bs;
+    bc.width = char.base.w * BASE_SCALE;
+    bc.height = char.base.h * BASE_SCALE;
     const bctx = bc.getContext('2d');
     bctx.imageSmoothingEnabled = false;
     bctx.fillStyle = '#202020';
     bctx.fillRect(0, 0, bc.width, bc.height);
     bctx.drawImage(base, 0, 0, bc.width, bc.height);
-
     const host = $('#anims');
-    const players = [];
-    for (const anim of D.anims) {
-      players.push(new Player(anim, await loadImage(anim.sheet), host));
-    }
+    host.textContent = '';
+    players = char.anims.map((anim, i) => new Player(char, anim, sheets[i], host));
+    document.title = `도트 동작 뷰어 · ${char.title}`;
+  }
+
+  async function main() {
+    $('#version').textContent = `버전 ${D.version}`;
+    await showCharacter(pickFromHash());
+    window.addEventListener('hashchange', () => showCharacter(pickFromHash()).catch(fail));
     const loop = now => { players.forEach(p => p.tick(now)); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     let resizeTimer = 0;
@@ -237,7 +269,9 @@
     });
   }
 
-  main().catch(err => {
+  function fail(err) {
     document.body.append(el('p', { class: 'note', text: '불러오기 실패: ' + err.message }));
-  });
+  }
+
+  main().catch(fail);
 })();

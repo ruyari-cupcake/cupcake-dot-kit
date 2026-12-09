@@ -1,6 +1,6 @@
 """Assemble one frame from part offsets, drawn limbs and effects."""
 from dotkit import Frame, Grid, Layer
-from parts import ARM_L, ARM_R, HAT, HEAD, PAULDRON_L, PAULDRON_R, TORSO
+from .parts import ARM_L, ARM_R, HAT, HEAD, PAULDRON_L, PAULDRON_R, TORSO
 
 NECK_X = (12, 16)       # neck columns (outline, 3 fill, outline)
 HEAD_BOTTOM_Y = 25      # last head row in the base

@@ -1,10 +1,10 @@
 """The motions, frame by frame. Each frame is posed by hand: body/head/hat/pauldron offsets, legs drawn dot by dot
 from foot positions, arms re-drawn by row shifts, effects painted with the base palette, then optional per-dot
 patches. Facing: right (the lens looks right)."""
-from dotkit import Grid
-from limbs import legs, shear
-from parts import ARM_L, ARM_R, HEAD
-from pose import pose
+from dotkit import Grid, shear
+from .limbs import legs
+from .parts import ARM_L, ARM_R, HEAD
+from .pose import pose
 
 
 def sign(v):
@@ -228,6 +228,3 @@ def attack():
                   arm_l=swing(ARM_L, 1, 1), legs=stance(0, 1, -1, 2)))
     f.append(pose('stand', ms=300, legs=legs({}, {})))
     return f
-
-
-ANIMS = {'walk': walk, 'jump': jump, 'attack': attack}

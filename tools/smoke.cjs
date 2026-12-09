@@ -1,12 +1,43 @@
 #!/usr/bin/env node
-// Browser smoke for the viewer (local or live): no console/CSP errors, every animation card + every frame thumbnail
-// drawn, the player animates, a thumbnail click stops on that frame, crisp (unsmoothed) dots. Screenshots desktop+mobile.
+// Browser smoke for the viewer (local or live), desktop + 390 px: no console/CSP/request errors; for EVERY character
+// in data.js (reached through its tab hash) every animation card exists with one thumbnail per frame, every thumbnail
+// and stage is drawn with crisp (unsmoothed) dots; the player animates; a thumbnail click stops on that frame.
+// Which characters/animations SHOULD exist is pinned by pytest against the registry (tests/), not here.
 // Usage: node tools/smoke.cjs <url> <out-dir>
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const EXPECT = { jump: 11, attack: 8, walk: 8 };
+const MAX_COLOURS = 24;     // palette (≤ 16) + background + ground + checker: smoothing would add dozens
+const BLANK_COLOURS = 2;    // background + ground line only = nothing drawn (a sprite adds at least one colour)
+
+async function inspectCharacter(page, char) {
+  return page.evaluate(({ char, maxColours, blank }) => {
+    const colours = c => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const seen = new Set();
+      for (let i = 0; i < d.length; i += 4) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      return seen.size;
+    };
+    const problems = [];
+    for (const a of char.anims) {
+      const card = document.querySelector('#anim-' + a.id);
+      if (!card) { problems.push(`${char.id}/${a.id}: card missing`); continue; }
+      const thumbs = [...card.querySelectorAll('.strip canvas')];
+      if (thumbs.length !== a.frames.length) problems.push(`${char.id}/${a.id}: ${thumbs.length} thumbnails, data has ${a.frames.length}`);
+      const tc = thumbs.map(colours);
+      if (tc.some(n => n <= blank)) problems.push(`${char.id}/${a.id}: an empty thumbnail`);
+      if (tc.some(n => n > maxColours)) problems.push(`${char.id}/${a.id}: thumbnail looks smoothed (${Math.max(...tc)} colours)`);
+      const sc = colours(card.querySelector('.stage-wrap canvas'));
+      if (sc <= blank) problems.push(`${char.id}/${a.id}: empty stage`);
+      if (sc > maxColours) problems.push(`${char.id}/${a.id}: stage looks smoothed (${sc} colours)`);
+    }
+    const extra = [...document.querySelectorAll('#anims > .card')].length - char.anims.length;
+    if (extra) problems.push(`${char.id}: ${extra} cards beyond data.js`);
+    if (colours(document.querySelector('#base-canvas')) <= 1) problems.push(`${char.id}: empty base grid`);
+    return problems;
+  }, { char, maxColours: MAX_COLOURS, blank: BLANK_COLOURS });
+}
 
 async function run(url, outDir, viewport, label) {
   const browser = await chromium.launch();
@@ -17,52 +48,42 @@ async function run(url, outDir, viewport, label) {
   page.on('requestfailed', r => problems.push('requestfailed: ' + r.url()));
   const resp = await page.goto(url, { waitUntil: 'load', timeout: 30000 });
   if (!resp || resp.status() !== 200) problems.push('status ' + (resp && resp.status()));
-  await page.waitForSelector('#anim-walk .strip canvas', { timeout: 15000 });
-  await page.waitForTimeout(600);
-  const report = await page.evaluate(expect => {
-    const out = {};
-    const inkOf = c => {
-      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      const counts = new Map();
-      for (let i = 0; i < d.length; i += 4) { const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]; counts.set(k, (counts.get(k) || 0) + 1); }
-      return counts.size;     // distinct colours: background + ground + character palette
-    };
-    for (const [id, n] of Object.entries(expect)) {
-      const card = document.querySelector('#anim-' + id);
-      if (!card) { out[id] = 'missing'; continue; }
-      const thumbs = [...card.querySelectorAll('.strip canvas')];
-      out[id] = { thumbs: thumbs.length, want: n, thumbColours: thumbs.map(inkOf), stageColours: inkOf(card.querySelector('.stage-wrap canvas')),
-                  counter: card.querySelector('.counter').textContent };
-    }
-    out.base = inkOf(document.querySelector('#base-canvas'));
-    return out;
-  }, EXPECT);
-  for (const [id, n] of Object.entries(EXPECT)) {
-    const r = report[id];
-    if (r === 'missing') { problems.push(id + ': card missing'); continue; }
-    if (r.thumbs !== n) problems.push(`${id}: ${r.thumbs} thumbnails, want ${n}`);
-    if (r.thumbColours.some(c => c < 6)) problems.push(`${id}: an empty thumbnail`);
-    if (r.stageColours < 6) problems.push(`${id}: empty stage`);
-    // crisp dots: a scaled frame has no colours beyond the palette + background + ground (+ checker) — smoothing would add dozens
-    if (r.thumbColours.some(c => c > 24)) problems.push(`${id}: thumbnail looks smoothed (${Math.max(...r.thumbColours)} colours)`);
+  const data = await page.evaluate(() => window.DOT_DATA);
+  if (!data || !Array.isArray(data.characters) || !data.characters.length) {
+    problems.push('data.js has no characters');
+    await browser.close();
+    return { label, problems };
   }
-  // it animates: the counter moves on its own
-  const c1 = await page.textContent('#anim-attack .counter');
-  await page.waitForTimeout(700);
-  const c2 = await page.textContent('#anim-attack .counter');
-  if (c1 === c2) problems.push('attack player did not advance in 700 ms');
-  // clicking frame 4 of the jump stops there
-  await page.click('#anim-jump .strip .frame:nth-child(4)');
-  await page.waitForTimeout(400);
-  const c3 = await page.textContent('#anim-jump .counter');
-  if (!c3.startsWith('4 / 11')) problems.push('jump frame click did not stop on frame 4: ' + c3);
-  // walk card: in place by default, and a stepped frame stays whole on the stage (shot for the reviewer)
-  await page.click('#anim-walk .strip .frame:nth-child(3)');
-  await page.waitForTimeout(300);
-  await page.locator('#anim-walk').screenshot({ path: path.join(outDir, `walk-card-${label}.png`) });
-  await page.screenshot({ path: path.join(outDir, `smoke-${label}.png`), fullPage: true });
+  const seen = [];
+  for (const char of data.characters) {
+    await page.evaluate(id => { location.hash = id; }, char.id);
+    await page.waitForFunction(c => document.querySelectorAll('#anims > .card').length === c.anims.length &&
+      document.querySelector('#char-title').textContent === c.title, char, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    problems.push(...await inspectCharacter(page, char));
+    seen.push(`${char.id}: ${char.anims.map(a => `${a.id}×${a.frames.length}`).join(', ')}`);
+    await page.screenshot({ path: path.join(outDir, `smoke-${label}-${char.id}.png`), fullPage: true });
+  }
+  // behaviour on the first character: playback advances, a thumbnail click stops on that frame
+  const first = data.characters[0];
+  await page.evaluate(id => { location.hash = id; }, first.id);
+  await page.waitForFunction(c => document.querySelector('#char-title').textContent === c.title &&
+    document.querySelectorAll('#anims > .card').length === c.anims.length, first, { timeout: 15000 });
+  const multi = first.anims.find(a => a.frames.length > 1);
+  if (multi) {
+    const sel = `#anim-${multi.id} .counter`;
+    const c1 = await page.textContent(sel);
+    await page.waitForTimeout(Math.max(700, ...multi.frames.map(f => f.ms)) + 200);
+    if (c1 === await page.textContent(sel)) problems.push(`${first.id}/${multi.id}: player did not advance`);
+    const k = Math.min(4, multi.frames.length);
+    await page.click(`#anim-${multi.id} .strip .frame:nth-child(${k})`);
+    await page.waitForTimeout(300);
+    const c3 = await page.textContent(sel);
+    if (!c3.startsWith(`${k} / ${multi.frames.length}`)) problems.push(`${first.id}/${multi.id}: click did not stop on frame ${k}: ${c3}`);
+    await page.locator(`#anim-${multi.id}`).screenshot({ path: path.join(outDir, `card-${label}-${first.id}-${multi.id}.png`) });
+  }
   await browser.close();
-  return { label, problems, report: Object.fromEntries(Object.entries(report).map(([k, v]) => [k, typeof v === 'object' ? { thumbs: v.thumbs, counter: v.counter } : v])) };
+  return { label, problems, seen };
 }
 
 (async () => {

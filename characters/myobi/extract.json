@@ -1,0 +1,26 @@
+{
+  "pitch": 11.56,
+  "origin": [0.4, 2.0],
+  "crop_cols": [10, 40],
+  "crop_rows": [0, 48],
+  "app_ui_min_col": 41,
+  "background": "#202020",
+  "palette": [
+    ["#", "#080810", "outline"],
+    ["a", "#c8d7e8", "steel light"],
+    ["b", "#162341", "navy dark"],
+    ["c", "#91a5bc", "steel shadow"],
+    ["d", "#eef5ff", "white"],
+    ["e", "#2d82f5", "lens blue"],
+    ["f", "#0c1224", "navy black"],
+    ["h", "#26375f", "navy mid"],
+    ["i", "#14161e", "panel"],
+    ["j", "#78c3ff", "lens light"],
+    ["k", "#415a8c", "navy light"],
+    ["m", "#be8c08", "gold dark"],
+    ["n", "#ebbe14", "gold"],
+    ["p", "#d24141", "emblem red"],
+    ["q", "#3255d2", "emblem blue"]
+  ],
+  "add_sole_row": true
+}
