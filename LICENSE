@@ -19,15 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Scope of the license above
-
-The MIT License above applies to the source code in this repository: dotkit/, tools/, tests/, site/, the
-Python code in characters/, requirements.txt and package.json.
-
-It does NOT apply to the character artwork: characters/myobi/source.png, characters/myobi/base.txt, the dot
-drawings written out inside characters/myobi/*.py (part shapes, the punch / wind-up arms, effects), the files in
-examples/, and every image the build makes from them. That artwork is based on the 묘비 부대 (SANABI) design and
-remains the property of its original creator(s); no rights to it are granted here.
