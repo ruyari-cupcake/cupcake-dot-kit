@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>도트 동작 뷰어 · 묘비 부대</title>
+<link rel="stylesheet" href="style.css">
+<script src="data.js" defer></script>
+<script src="viewer.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <h1>도트 동작 뷰어</h1>
+  <p class="sub">원본 도트를 점 하나하나 그대로 옮긴 뒤(30×49 점), 프레임마다 다리·팔·먼지·섬광은 새로 찍고 머리·모자·몸통·어깨는 원본 조각을 점 단위로 옮겼어요. 전부 원본 색만 썼고, 늘리기·회전·흐림은 없어요.</p>
+</header>
+<main>
+  <section class="card ref">
+    <h2>원본</h2>
+    <div class="ref-row">
+      <figure><img id="post-img" alt="원본 도트 그림"><figcaption>원본 그림</figcaption></figure>
+      <figure><canvas id="base-canvas" class="px"></canvas><figcaption>뽑아낸 점 격자 (<span id="base-size"></span>)</figcaption></figure>
+    </div>
+  </section>
+  <div id="anims"></div>
+  <section class="card next">
+    <h2>다음 차례</h2>
+    <p id="next-up"></p>
+  </section>
+</main>
+<footer><span id="version"></span></footer>
+</body>
+</html>
