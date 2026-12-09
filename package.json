@@ -1,6 +1,7 @@
 {
   "name": "cupcake-dot-kit",
   "private": true,
+  "license": "MIT",
   "description": "Viewer smoke test for the dot motion kit",
   "devDependencies": {
     "playwright": "^1.50.0"
